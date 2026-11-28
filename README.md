@@ -73,6 +73,38 @@ bash .devcontainer/migrate_to_aiwonglab.sh
 
 See [MIGRATION.md](.devcontainer/MIGRATION.md) for details. (Legacy migration script — may need updating for your org.)
 
+### Claude Code History: Keep, Export, Move
+
+**Retention.** Claude Code deletes transcripts idle for more than
+`cleanupPeriodDays` (default 30) when it starts. On container creation,
+`postCreateCommand.sh` sets it to 730 days (two years) in `~/.claude/settings.json`
+if unset. Existing containers pick this up on rebuild. To change it, edit the
+setting.
+
+**Export and import** (manual, per project) with `.devcontainer/claude-history.sh`.
+It covers this project's sessions (what `claude --resume` lists), project memory
+and prompt history:
+
+```bash
+.devcontainer/claude-history.sh export                 # to private repo <org>/DCA_<name>-history
+.devcontainer/claude-history.sh import                 # on another machine: merge it back in
+.devcontainer/claude-history.sh export --file h.zip    # or an archive (.zip or .tar.gz)
+.devcontainer/claude-history.sh import --file h.zip
+.devcontainer/claude-history.sh export --repo <git-url-or-path>   # any git remote, e.g. inside an enclave
+```
+
+Both directions merge and never overwrite. New sessions are copied, a session
+that grew replaces its shorter copy, memory and prompt history gain missing
+lines, and a file changed on both sides is kept and reported. Re-run them as
+often as you like. GitHub repos must be private: export creates the repo
+private, and refuses to use one that isn't.
+
+**Transcripts hold everything that passed through a session**, including query
+output, pasted text and file contents. For projects with restricted data (for
+example, under a data use agreement), add a `.claude-history-no-github` file at
+the project root to block export to GitHub. Then move history only with
+`--file`, or with `--repo` pointing at a remote inside the allowed environment.
+
 ## Repository Structure
 
 ```
