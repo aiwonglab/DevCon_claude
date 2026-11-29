@@ -11,10 +11,14 @@
 #              Default: <origin owner>/<origin name>-history, e.g. DCA_x-history.
 #   --file F   an archive instead of a repo: .zip, or .tar.gz otherwise.
 #   --cwd DIR  project folder the sessions belong to (default /workspace).
+#   --from DIR export only: take the sessions recorded in DIR on this machine
+#              and file them under --cwd, e.g. a project opened outside a
+#              devcon: export --from ~/git/x --file h.zip (lands in /workspace).
 #
 # Import and export merge, never overwrite: new files are copied, a session that
 # grew replaces its shorter copy, MEMORY.md and prompt history gain missing
-# lines, and anything changed on both sides is kept and reported. Re-run freely.
+# lines, and a session changed on both sides is kept twice (the incoming copy
+# gets a new id; --resume lists both). Re-run freely.
 #
 # Transcripts contain whatever passed through a session (query output, pasted
 # text, file contents). Export only where that data is allowed to go. A file
@@ -25,11 +29,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SYNC="$HERE/claude-sync.js"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CWD=/workspace
+FROM=""
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 die() { echo "claude-history: $*" >&2; exit 1; }
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; exit "${1:-0}"; }
 
 # GitHub OWNER/NAME for a --repo value, or empty if it isn't GitHub.
 github_slug() {
@@ -69,7 +74,7 @@ repo_url() {
 
 pack() {
   [[ -d "$CLAUDE_DIR/projects" ]] || die "no Claude history in $CLAUDE_DIR"
-  node "$SYNC" pack "$CLAUDE_DIR" "$CWD" "$CWD" "$TMP/pack"
+  node "$SYNC" pack "$CLAUDE_DIR" "${FROM:-$CWD}" "$CWD" "$TMP/pack"
 }
 
 export_file() {
@@ -119,8 +124,12 @@ git_commit() {
 
 export_repo() {
   local repo="$1" url attempt work
-  if [[ -n "$(github_slug "$repo")" && -e "$CWD/.claude-history-no-github" ]]; then
-    die "$CWD/.claude-history-no-github exists: this project's history must not go to GitHub"
+  local dir
+  if [[ -n "$(github_slug "$repo")" ]]; then
+    for dir in "$CWD" ${FROM:+"$FROM"}; do
+      [[ ! -e "$dir/.claude-history-no-github" ]] ||
+        die "$dir/.claude-history-no-github exists: this project's history must not go to GitHub"
+    done
   fi
   url="$(repo_url "$repo" yes)"
   pack
@@ -162,11 +171,13 @@ main() {
       --repo) repo="$2"; shift 2 ;;
       --file) file="$2"; shift 2 ;;
       --cwd) CWD="$2"; shift 2 ;;
+      --from) FROM="$(cd "$2" 2>/dev/null && pwd || echo "$2")"; shift 2 ;;
       -h | --help) usage ;;
       *) die "unknown argument: $1" ;;
     esac
   done
   [[ -z "$repo" || -z "$file" ]] || die "use --repo or --file, not both"
+  [[ -z "$FROM" || "$cmd" == export ]] || die "--from is for export"
   if [[ -n "$file" ]]; then
     "${cmd}_file" "$file"
   else

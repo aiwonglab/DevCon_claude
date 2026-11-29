@@ -93,11 +93,26 @@ and prompt history:
 .devcontainer/claude-history.sh export --repo <git-url-or-path>   # any git remote, e.g. inside an enclave
 ```
 
-Both directions merge and never overwrite. New sessions are copied, a session
-that grew replaces its shorter copy, memory and prompt history gain missing
-lines, and a file changed on both sides is kept and reported. Re-run them as
-often as you like. GitHub repos must be private: export creates the repo
-private, and refuses to use one that isn't.
+Both directions merge and never overwrite, so importing into a devcon that
+already has history is safe:
+
+- New sessions are copied, and a session that grew replaces its shorter copy.
+- `MEMORY.md` and prompt history gain the lines they are missing.
+- A session continued on both machines is kept twice: yours as is, and the
+  other machine's as a separate session, so `claude --resume` lists both. Later
+  runs update that copy instead of adding more. Other files changed on both
+  sides keep the incoming version beside yours, as `<name>.<source>.<ext>`.
+
+Re-run them as often as you like. GitHub repos must be private: export creates
+the repo private, and refuses to use one that isn't.
+
+History from a project opened outside a devcon is recorded under that folder,
+not `/workspace`. Export it from that machine with `--from` so it lands under
+`/workspace`, then import it in the devcon:
+
+```bash
+.devcontainer/claude-history.sh export --from ~/git/myproject --file h.zip
+```
 
 **Transcripts hold everything that passed through a session**, including query
 output, pasted text and file contents. For projects with restricted data (for
