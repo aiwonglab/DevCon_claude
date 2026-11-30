@@ -33,6 +33,7 @@ Options:
   --commands <repo>   Commands repo (default: wshobson/commands)
   --mount <path>      Add a bind mount from host path to /workspace/src/<project>
   --no-mount          Skip bind mount (no interactive prompt)
+  --gcloud            Install the Google Cloud CLI (gcloud, bq) in the container
   --ssh               Use SSH URLs for git remotes (default: auto-detect from gh)
   --https             Use HTTPS URLs for git remotes
   --github-only       Only create the GitHub repo, set remotes, and push
@@ -44,6 +45,7 @@ Examples:
   bash setup_project.sh praxis
   bash setup_project.sh praxis --mount C:/git/praxis
   bash setup_project.sh praxis --org other-org --no-mount --ssh
+  bash setup_project.sh praxis --gcloud
   bash setup_project.sh praxis --dry-run
   bash setup_project.sh praxis --github-only
 EOF
@@ -61,6 +63,7 @@ MOUNT_MODE=""       # "", "path", "none"
 MOUNT_PATH=""
 GIT_PROTOCOL=""     # "", "ssh", "https"
 GITHUB_ONLY=false
+GCLOUD=false
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -71,6 +74,7 @@ while [[ $# -gt 0 ]]; do
         --commands) COMMANDS_REPO="$2"; shift 2 ;;
         --mount) MOUNT_MODE="path"; MOUNT_PATH="$2"; shift 2 ;;
         --no-mount) MOUNT_MODE="none"; shift ;;
+        --gcloud) GCLOUD=true; shift ;;
         --ssh) GIT_PROTOCOL="ssh"; shift ;;
         --https) GIT_PROTOCOL="https"; shift ;;
         --dry-run) DRY_RUN=true; shift ;;
@@ -340,6 +344,11 @@ ${MOUNT_LINE}" "$DC"
         sedi "s|\"source=claude-code-config-${PROJECT},target=/home/node/.claude,type=volume\"|\"source=claude-code-config-${PROJECT},target=/home/node/.claude,type=volume\",|" "$DC"
     fi
 
+    if $GCLOUD; then
+        sedi 's/"INSTALL_GCLOUD": "false"/"INSTALL_GCLOUD": "true"/' "$DC"
+        grep -q '"INSTALL_GCLOUD": "true"' "$DC" || warn "Could not enable INSTALL_GCLOUD in $DC"
+    fi
+
     ok "devcontainer.json updated"
 else
     info "Would update container name to 'DCA: ${PROJECT}'"
@@ -347,6 +356,7 @@ else
     if [[ "$MOUNT_MODE" == "path" ]]; then
         info "Would add bind mount: ${MOUNT_PATH} → /workspace/src/${PROJECT}/"
     fi
+    $GCLOUD && info "Would enable INSTALL_GCLOUD (Google Cloud CLI)"
 fi
 
 # ─── Step 5: Write project README ────────────────────────────────────────────

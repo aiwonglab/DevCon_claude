@@ -3,7 +3,8 @@
   "build": {
     "dockerfile": "Dockerfile",
     "args": {
-      "TZ": "${localEnv:TZ:America/New_York}"
+      "TZ": "${localEnv:TZ:America/New_York}",
+      "INSTALL_GCLOUD": "false" // Google Cloud CLI (gcloud, bq); setup_project.sh --gcloud sets true
     }
   },
   "runArgs": [
@@ -65,6 +66,7 @@
 
     "NODE_OPTIONS": "--max-old-space-size=4096", // Increase Node.js memory limit
     "CLAUDE_CONFIG_DIR": "/home/node/.claude", // Set Claude config directory
+    "CLOUDSDK_CONFIG": "/workspace/.secrets/gcloud", // gcloud config + sign-in, kept across rebuilds (gitignored)
     "POWERLEVEL9K_DISABLE_GITSTATUS": "true", // Disable git status in Powerlevel9k
     "FIREWALL_PROFILE": "ai-dev" // Firewall profile: minimal, ai-dev, cloud-dev, or full
   },
