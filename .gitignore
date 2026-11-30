@@ -12,6 +12,9 @@ wheels/
 # env files
 *.env
 
+# Secrets and credentials (gcloud config and sign-in, keys)
+.secrets/
+
 *.lock
 
 # Output files and logs

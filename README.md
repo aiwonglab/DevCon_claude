@@ -49,12 +49,22 @@ bash .devcontainer/setup_project.sh praxis --org other-org
 bash .devcontainer/setup_project.sh praxis \
   --agents myorg/my-agents --commands myorg/my-commands
 
+# With the Google Cloud CLI (gcloud, bq), e.g. to create jumphosts
+bash .devcontainer/setup_project.sh praxis --gcloud
+
 # Preview what would happen
 bash .devcontainer/setup_project.sh praxis --dry-run
 
 # Add GitHub repo to an existing instance
 bash .devcontainer/setup_project.sh praxis --github-only
 ```
+
+### Google Cloud CLI
+
+Off by default to keep images small. `--gcloud` sets `"INSTALL_GCLOUD": "true"`
+in the instance's `devcontainer.json`. For an existing instance, set it there
+and rebuild. gcloud keeps its config and sign-in in `/workspace/.secrets/gcloud`
+(gitignored), so `gcloud auth login` survives rebuilds.
 
 ### Pulling Template Updates into an Instance
 

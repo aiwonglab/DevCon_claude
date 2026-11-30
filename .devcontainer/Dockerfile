@@ -92,6 +92,19 @@ RUN ARCH=$(dpkg --print-architecture) && \
   dpkg -i "git-delta_0.18.2_${ARCH}.deb" && \
   rm "git-delta_0.18.2_${ARCH}.deb"
 
+# Optional: Google Cloud CLI (gcloud, gsutil, bq) from Google's apt repo.
+# Enable per project in devcontainer.json ("INSTALL_GCLOUD": "true"), or create
+# the project with setup_project.sh --gcloud.
+ARG INSTALL_GCLOUD=false
+RUN if [ "$INSTALL_GCLOUD" = "true" ]; then \
+    curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | \
+      gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
+    echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+      > /etc/apt/sources.list.d/google-cloud-sdk.list && \
+    apt-get update && apt-get install -y google-cloud-cli && \
+    rm -rf /var/lib/apt/lists/*; \
+  fi
+
 # Copy scripts, fix line endings, set permissions, configure sudoers — all in one layer
 COPY init-firewall.sh /usr/local/bin/
 COPY postCreateCommand.sh /usr/local/bin/
