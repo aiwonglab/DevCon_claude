@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM node:20
 # FROM nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04
 
@@ -11,8 +12,15 @@ ENV TZ="$TZ"
 # RUN groupadd --gid 1000 node && \
 #   useradd --uid 1000 --gid node --shell /bin/bash --create-home node
 
+# Keep downloaded .deb files in the BuildKit cache mounts used below, so a
+# re-run apt step reuses them instead of downloading again.
+RUN rm -f /etc/apt/apt.conf.d/docker-clean && \
+    echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+
 # Install development tools + Chromium/Playwright dependencies
-RUN apt-get update && apt-get install -y \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y \
     less \
     git \
     procps \
@@ -22,7 +30,6 @@ RUN apt-get update && apt-get install -y \
     man-db \
     unzip \
     gnupg2 \
-    gh \
     iptables \
     ipset \
     iproute2 \
@@ -44,8 +51,7 @@ RUN apt-get update && apt-get install -y \
     libxfixes3 \
     libxrandr2 \
     libgbm1 \
-    libasound2 \
-    && rm -rf /var/lib/apt/lists/*
+    libasound2
 
 # ============================================================
 # UNCOMMENT WHEN USING NVIDIA BASE: install Node.js
@@ -53,6 +59,18 @@ RUN apt-get update && apt-get install -y \
 # ============================================================
 # RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
 #   apt-get install -y nodejs
+
+# GitHub CLI from GitHub's apt repo (Debian's is too old for multiple accounts /
+# gh auth switch). Sign-in is kept in GH_CONFIG_DIR (see devcontainer.json).
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    mkdir -p -m 755 /etc/apt/keyrings && \
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg && \
+    chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list && \
+    apt-get update && apt-get install -y --no-install-recommends gh
 
 # Install Claude Code (Node 20 already available from node:20 base)
 RUN npm install -g @anthropic-ai/claude-code
@@ -96,26 +114,15 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # Enable per project in devcontainer.json ("INSTALL_GCLOUD": "true"), or create
 # the project with setup_project.sh --gcloud.
 ARG INSTALL_GCLOUD=false
-RUN if [ "$INSTALL_GCLOUD" = "true" ]; then \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    if [ "$INSTALL_GCLOUD" = "true" ]; then \
     curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | \
       gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
     echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
       > /etc/apt/sources.list.d/google-cloud-sdk.list && \
-    apt-get update && apt-get install -y google-cloud-cli && \
-    rm -rf /var/lib/apt/lists/*; \
+    apt-get update && apt-get install -y --no-install-recommends google-cloud-cli; \
   fi
-
-# Copy scripts, fix line endings, set permissions, configure sudoers — all in one layer
-COPY init-firewall.sh /usr/local/bin/
-COPY postCreateCommand.sh /usr/local/bin/
-RUN sed -i 's/\r$//' /usr/local/bin/init-firewall.sh && \
-    sed -i 's/\r$//' /usr/local/bin/postCreateCommand.sh && \
-    chmod +x /usr/local/bin/init-firewall.sh \
-             /usr/local/bin/postCreateCommand.sh && \
-    echo "node ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh" > /etc/sudoers.d/node-firewall && \
-    echo "node ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers.d/node-firewall && \
-    chmod 0440 /etc/sudoers.d/node-firewall && \
-    echo 'node:dev123' | chpasswd
 
 # Persist bash history
 ENV DEVCONTAINER=true
@@ -146,3 +153,18 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
 RUN curl -fsSL https://bun.sh/install | bash && \
   echo 'export PATH="/home/node/.bun/bin:$PATH"' >> /home/node/.bashrc && \
   echo 'export PATH="/home/node/.bun/bin:$PATH"' >> /home/node/.zshrc
+
+# Copy scripts last, so editing them rebuilds only these layers
+USER root
+# Copy scripts, fix line endings, set permissions, configure sudoers — all in one layer
+COPY init-firewall.sh /usr/local/bin/
+COPY postCreateCommand.sh /usr/local/bin/
+RUN sed -i 's/\r$//' /usr/local/bin/init-firewall.sh && \
+    sed -i 's/\r$//' /usr/local/bin/postCreateCommand.sh && \
+    chmod +x /usr/local/bin/init-firewall.sh \
+             /usr/local/bin/postCreateCommand.sh && \
+    echo "node ALL=(root) NOPASSWD: /usr/local/bin/init-firewall.sh" > /etc/sudoers.d/node-firewall && \
+    echo "node ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers.d/node-firewall && \
+    chmod 0440 /etc/sudoers.d/node-firewall && \
+    echo 'node:dev123' | chpasswd
+USER node
