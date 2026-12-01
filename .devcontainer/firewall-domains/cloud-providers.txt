@@ -17,3 +17,9 @@ compute.googleapis.com
 oslogin.googleapis.com
 sts.googleapis.com
 iamcredentials.googleapis.com
+
+# Cloud Functions / Cloud Run deploys (e.g. the jumphost wake page)
+cloudfunctions.googleapis.com
+run.googleapis.com
+cloudbuild.googleapis.com
+logging.googleapis.com
