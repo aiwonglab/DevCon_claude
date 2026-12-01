@@ -2,6 +2,59 @@
 set -euo pipefail  # Exit on error, undefined vars, and pipeline failures
 IFS=$'\n\t'       # Stricter word splitting
 
+# ─── Allowed domains from FIREWALL_PROFILE / FIREWALL_CATEGORIES ─────────────
+# Profiles (firewall-configs/<name>.env) set FIREWALL_CATEGORIES; categories are
+# firewall-domains/<name>.txt. A profile takes precedence over FIREWALL_CATEGORIES.
+# Neither set, or "all": every category. Resolved before any rule changes, so a
+# bad profile or category exits here and leaves the current firewall untouched.
+CONFIG_DIR="${FIREWALL_CONFIG_DIR:-/workspace/.devcontainer}"
+PROFILE_DIR="$CONFIG_DIR/firewall-configs"
+DOMAIN_DIR="$CONFIG_DIR/firewall-domains"
+
+CATEGORIES="${FIREWALL_CATEGORIES:-}"
+if [ -n "${FIREWALL_PROFILE:-}" ]; then
+    if [[ ! "$FIREWALL_PROFILE" =~ ^[A-Za-z0-9_-]+$ ]]; then
+        echo "ERROR: Invalid FIREWALL_PROFILE: $FIREWALL_PROFILE"
+        exit 1
+    fi
+    profile_file="$PROFILE_DIR/$FIREWALL_PROFILE.env"
+    if [ ! -f "$profile_file" ]; then
+        echo "ERROR: Firewall profile not found: $profile_file"
+        exit 1
+    fi
+    # Read the value without sourcing the file (no code execution).
+    CATEGORIES=$(sed -n 's/^[[:space:]]*FIREWALL_CATEGORIES=["'\'']\{0,1\}\([^"'\'']*\).*/\1/p' \
+        "$profile_file" | tail -n 1)
+    if [ -z "$CATEGORIES" ]; then
+        echo "ERROR: No FIREWALL_CATEGORIES in $profile_file"
+        exit 1
+    fi
+fi
+if [ -z "$CATEGORIES" ] || [ "$CATEGORIES" = "all" ]; then
+    CATEGORIES=$(find "$DOMAIN_DIR" -maxdepth 1 -name '*.txt' -printf '%f\n' \
+        | sed 's/\.txt$//' | sort | paste -sd, -)
+fi
+echo "Firewall profile: ${FIREWALL_PROFILE:-<none>}; categories: $CATEGORIES"
+
+ALLOWED_DOMAINS=()
+for category in $(echo "$CATEGORIES" | tr ',' '\n' | tr -d ' \r'); do
+    [ -z "$category" ] && continue
+    domain_file="$DOMAIN_DIR/$category.txt"
+    if [[ ! "$category" =~ ^[A-Za-z0-9_-]+$ ]] || [ ! -f "$domain_file" ]; then
+        echo "ERROR: Firewall category not found: $domain_file"
+        exit 1
+    fi
+    while read -r domain; do
+        ALLOWED_DOMAINS+=("$domain")
+    done < <(sed 's/#.*//' "$domain_file" | tr -d ' \t\r' | grep -v '^$' || true)
+done
+mapfile -t ALLOWED_DOMAINS < <(printf '%s\n' "${ALLOWED_DOMAINS[@]}" | sort -u)
+if [ "${#ALLOWED_DOMAINS[@]}" -eq 0 ] || [ -z "${ALLOWED_DOMAINS[0]}" ]; then
+    echo "ERROR: No domains found for categories: $CATEGORIES"
+    exit 1
+fi
+echo "Allowing ${#ALLOWED_DOMAINS[@]} domains"
+
 # Function to cleanup on exit
 cleanup() {
     if [ $? -ne 0 ]; then
@@ -98,37 +151,8 @@ while read -r cidr; do
 done < <(echo "$gh_ranges" | jq -r 'try ((.web // []) + (.api // []) + (.git // []))[]' | aggregate -q 2>/dev/null || echo "$gh_ranges" | jq -r '.[][]?' 2>/dev/null)
 
 
-# Resolve and add other allowed domains
-for domain in \
-    "registry.npmjs.org" \
-    "api.anthropic.com" \
-    "sentry.io" \
-    "statsig.anthropic.com" \
-    "statsig.com" \
-    "pixi.sh" \
-    "astral.sh" \
-    "platform.openai.com" \
-    "ports.ubuntu.com" \
-    "archive.ubuntu.com" \
-    "ppa.launchpadcontent.net" \
-    "download.pytorch.org" \
-    "huggingface.co" \
-    "hf.co" \
-    "cdn-lfs.huggingface.co" \
-    "cdn-lfs.hf.co " \
-    "cdn-lfs-us-1.hf.co" \
-    "cdn-lfs-eu-1.hf.co" \
-    "xethub.hf.co" \
-    "cas-server.xethub.hf.co" \
-    "cas-bridge.xethub.hf.co" \
-    "transfer.xethub.hf.co" \
-    "api.openai.com" \
-    "ollama.com" \
-    "registry.ollama.ai" \
-    "pypi.org" \
-    "pypi.python.org" \
-    "pythonhosted.org" \
-    "files.pythonhosted.org"; do
+# Resolve and add the allowed domains (from the profile/categories above)
+for domain in "${ALLOWED_DOMAINS[@]}"; do
     echo "Resolving $domain..."
     
     # Try multiple DNS resolution attempts with timeout

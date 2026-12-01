@@ -11,6 +11,8 @@ wheels/
 
 # env files
 *.env
+# Firewall profiles hold no secrets; keep them in git
+!.devcontainer/firewall-configs/*.env
 
 *.lock
 

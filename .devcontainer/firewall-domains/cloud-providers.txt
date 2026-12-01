@@ -13,3 +13,7 @@ serviceusage.googleapis.com
 cloudbilling.googleapis.com
 console.cloud.google.com
 cloud.google.com
+compute.googleapis.com
+oslogin.googleapis.com
+sts.googleapis.com
+iamcredentials.googleapis.com
