@@ -22,7 +22,6 @@ RUN apt-get update && apt-get install -y \
     man-db \
     unzip \
     gnupg2 \
-    gh \
     iptables \
     ipset \
     iproute2 \
@@ -53,6 +52,17 @@ RUN apt-get update && apt-get install -y \
 # ============================================================
 # RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
 #   apt-get install -y nodejs
+
+# GitHub CLI from GitHub's apt repo (Debian's is too old for multiple accounts /
+# gh auth switch). Sign-in is kept in GH_CONFIG_DIR (see devcontainer.json).
+RUN mkdir -p -m 755 /etc/apt/keyrings && \
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg && \
+    chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list && \
+    apt-get update && apt-get install -y gh && \
+    rm -rf /var/lib/apt/lists/*
 
 # Install Claude Code (Node 20 already available from node:20 base)
 RUN npm install -g @anthropic-ai/claude-code
